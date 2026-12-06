@@ -450,7 +450,7 @@ function tabs() {
     if (lk !== 'open') { b.classList.add('locked'); b.innerHTML = '<small>' + T.day + '</small><b>' + (i + 1) + '</b><i>🔒</i>'; }
     b.onclick = function () {
       if (lockOf(i) === 'tomorrow') return toast(F(T.lockTomorrow, { d: i + 1 }));
-      if (lockOf(i) === 'first') return toast(F(T.lockFirst, { d: i }));
+      if (lockOf(i) === 'first') { toast(F(T.lockFirst, { d: i })); return goDay(i - 1, true); }
       S.day = i; save(); render();
     };
     n.appendChild(b);
@@ -582,7 +582,7 @@ function progress(live) {
       '<div class="big">' + line + '</div>' + speedLine() +
       '<div class="big">' + F(T.weekStars, { n: totalStars() }) + '</div>' +
       (DATA.minute && DATA.minute.length && S.minute[S.day] === undefined ? '<div class="big">' + T.minNow + '</div>' : '') +
-      '<div class="big">' + (last ? T.allDone : F(T.tomorrow, { d: S.day + 2 })) + '</div>' + (!last && lockOf(S.day + 1) === 'tomorrow' ? '<div class="lockn">' + F(T.lockNote, { d: S.day + 2 }) + '</div>' : '') +
+      (!last && lockOf(S.day + 1) === 'open' ? '<button type="button" class="gonext" style="display:block;margin:14px auto;font-size:22px;font-weight:700;padding:14px 30px;border:0;border-radius:16px;background:var(--p1,#4f46e5);color:#fff;cursor:pointer" onclick="goDay(' + (S.day + 1) + ')">' + F(T.goNext || (T.day === 'Day' ? 'Go to Day {d} ▶' : 'ממשיכים ליום {d} ◀'), { d: S.day + 2 }) + '</button>' : '<div class="big">' + (last ? T.allDone : F(T.tomorrow, { d: S.day + 2 })) + '</div>' + (!last && lockOf(S.day + 1) === 'tomorrow' ? '<div class="lockn">' + F(T.lockNote, { d: S.day + 2 }) + '</div>' : '')) +
       '<a target="_blank" href="https://wa.me/' + DATA.phone + '?text=' + encodeURIComponent(txt) + '">' + F(T.send, { t: DATA.teacher }) + '</a></div>';
     report({ id: DATA.id, name: DATA.name, day: S.day + 1, summary: true, first: first, total: all.length, avgMs: avgMs(S.day) });
     if (live) {
@@ -764,6 +764,10 @@ var mb = document.getElementById('mute');
 function muteIcon() { mb.textContent = S.mute ? '🔇' : '🔊'; }
 mb.onclick = function () { S.mute = !S.mute; save(); muteIcon(); };
 muteIcon();
+// 6.12 (גילה/עינב חיון: "לא מתקדם מעבר ליום הראשון"): בכניסה חוזרת הדף נפתח ביום שכבר הסתיים עם "נמשיך מחר", גם כשהיום הבא כבר פתוח.
+// עכשיו: עוברים לבד ליום הפתוח הראשון שלא הסתיים. ונעילה "קודם מסיימים" מובילה ישר לתרגיל שעוד לא נפתר
+window.goDay = function (i, findOpen) { S.day = i; save(); render(); if (findOpen) setTimeout(function () { var c = [].filter.call(document.querySelectorAll('#day .card'), function (e) { return !solved(e.dataset.key); })[0]; if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400); };
+while (!PREVIEW && S.day < DATA.days.length - 1 && dayDone(S.day) && lockOf(S.day + 1) === 'open') S.day++;
 render();
 setTimeout(introRun, 0);
 </script></body></html>
