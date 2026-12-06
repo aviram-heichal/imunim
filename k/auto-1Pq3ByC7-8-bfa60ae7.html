@@ -850,6 +850,21 @@ if (PREVIEW) { var tb = document.createElement('div'); tb.className = 'tbar'; tb
 // עכשיו: עוברים לבד ליום הפתוח הראשון שלא הסתיים. ונעילה "קודם מסיימים" מובילה ישר לתרגיל שעוד לא נפתר
 window.goDay = function (i, findOpen) { S.day = i; save(); render(); if (findOpen) setTimeout(function () { var c = [].filter.call(document.querySelectorAll('#day .card'), function (e) { return !solved(e.dataset.key); })[0]; if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400); };
 while (!PREVIEW && S.day < DATA.days.length - 1 && dayDone(S.day) && lockOf(S.day + 1) === 'open') S.day++;
+// 6.12 (מעבר בין טלפון למחשב): מכשיר בלי התקדמות שמורה מבקש מהענן מה כבר נפתר השבוע, וממשיך משם
+(function () {
+  if (PREVIEW || !API || Object.keys(S.ok).length || Object.keys(S.shown).length) return;
+  try {
+    fetch(DATA.api, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'progress', k: PKEY, ev: { id: DATA.id } }) }).then(function (r) { return r.json(); }).then(function (p) {
+      if (!p || !p.ok || !p.rows || !p.rows.length || Object.keys(S.ok).length || Object.keys(S.shown).length) return;
+      var dstr = function (t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+      p.rows.forEach(function (x) { if (!/^[0-9]+$/.test(x.item) || !(x.day > 0)) return; var k = (x.day - 1) + '-' + (x.item - 1); if (x.good) S.ok[k] = 1; if (x.shown) S.shown[k] = 1; S.tries[k] = Math.max(S.tries[k] || 0, x.tries || 0); });
+      (p.days || []).forEach(function (x) { if (x.day > 0 && x.t) { var i = x.day - 1, d = dstr(x.t); if (!S.doneAt[i] || S.doneAt[i] > d) S.doneAt[i] = d; } });
+      S.day = 0; while (S.day < DATA.days.length - 1 && dayDone(S.day) && lockOf(S.day + 1) === 'open') S.day++;
+      while (S.day > 0 && !started(S.day) && lockOf(S.day) !== 'open') S.day--;
+      save(); render();
+    }).catch(function () {});
+  } catch (e) {}
+})();
 render();
 setTimeout(introRun, 0);
 </script></body></html>
