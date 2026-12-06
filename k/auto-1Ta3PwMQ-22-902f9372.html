@@ -574,6 +574,11 @@ function itemCard(it, key) {
         var g = function (s) { return norm((c.querySelector('.' + s) || {}).value || ''); };
         given = (it.ans.w !== undefined ? g('w') + ' ' : '') + g('n') + '/' + g('d');
         good = g('n') === String(it.ans.n) && g('d') === String(it.ans.d) && (it.ans.w === undefined || g('w') === String(it.ans.w));
+        // 6.12 (עמית: "הפוך לשבר מעורב 10/4" -> כתב 2 1/2 וסומן טעות): ערך שווה = נכון, חוץ משאלות שבהן הצורה היא העניין
+        if (!good && !/הרחב|צמצ|מכנה|מונה|פי כמה/.test(String(it.q || '')) && /^[0-9]+$/.test(g('n')) && /^[1-9][0-9]*$/.test(g('d')) && (it.ans.w === undefined || (/^[0-9]+$/.test(g('w')) && +g('n') < +g('d')))) {
+          var fv = function (w, n, d) { return ((+w || 0) * +d + +n) / +d; };
+          good = Math.abs(fv(it.ans.w === undefined ? 0 : g('w'), g('n'), g('d')) - fv(it.ans.w, it.ans.n, it.ans.d)) < 1e-9;
+        }
       } else if (it.k === 'multi') {
         var vals = [];
         for (var q = 0; q < it.n; q++) vals.push(norm(c.querySelector('.m' + q).value));
