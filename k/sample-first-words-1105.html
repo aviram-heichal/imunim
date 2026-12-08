@@ -272,11 +272,11 @@ button.chk::after{content:"";position:absolute;inset:0;background:linear-gradien
 // 📋 תצוגת מורה (גילה 2.11): הקישור עם ?teacher=1 פותח את כל הימים, והתשובות לא נשמרות. שמירה נפרדת מהילד
 var PREVIEW = /[?&]teacher=1/.test(location.search);
 var KEY = 'tirgul-' + DATA.id + (PREVIEW ? '-teacher' : '');
-var S = { day: 0, ok: {}, tries: {}, given: {}, mute: false, ms: {}, t0: {}, minute: {}, shown: {}, doneAt: {}, more: {} };
+var S = { day: 0, ok: {}, tries: {}, given: {}, mute: false, ms: {}, t0: {}, minute: {}, shown: {}, doneAt: {}, more: {}, workAt: {} };
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 var T = DATA.L, PRAISE = DATA.praise || T.praise;
-['ms', 't0', 'minute', 'shown', 'doneAt', 'more'].forEach(function (k) { S[k] = S[k] || {}; });
+['ms', 't0', 'minute', 'shown', 'doneAt', 'more', 'workAt'].forEach(function (k) { S[k] = S[k] || {}; });
 
 // 🔓 יום אחד בכל יום (אבירם 24.10): יום חדש נפתח רק בתאריך שאחרי היום שבו הילד סיים את היום הקודם.
 // ככה מתרגלים קצת כל יום ולא הכל בבת אחת. (UNLOCK = לבדיקה האוטומטית בלבד)
@@ -284,12 +284,15 @@ var UNLOCK = false, REVEAL_AFTER = 3;
 function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 function solved(k) { return !!(S.ok[k] || S.shown[k]); }
 function started(i) { return allItems(DATA.days[i]).some(function (_, j) { return solved(i + '-' + j); }); }
+function worked(i) { return started(i) || S.minute[i] !== undefined || allItems(DATA.days[i]).some(function (_, j) { return S.tries[i + '-' + j] > 0; }); }
+function markWork(i) { if (!S.workAt[i]) S.workAt[i] = today(); }
 function dayDone(i) { return allItems(DATA.days[i]).every(function (_, j) { return solved(i + '-' + j); }); }
 // 'open' / 'tomorrow' (היום הקודם הסתיים היום) / 'first' (היום הקודם עוד לא הסתיים)
 function lockOf(i) {
   if (UNLOCK || PREVIEW || DATA.unlock || i === 0 || started(i)) return 'open'; // DATA.unlock = ההורה/המורה פתחו את כל הימים
-  if (!dayDone(i - 1)) return 'first';
-  return S.doneAt[i - 1] && S.doneAt[i - 1] >= today() ? 'tomorrow' : 'open';
+  if (!worked(i - 1)) return 'first'; // 8.12: לא נגע בכלל ביום הקודם
+  var w = S.workAt[i - 1] || S.doneAt[i - 1]; // 8.12 (אבירם): עבד על היום הקודם = היום הבא נפתח למחרת, גם אם לא פתר הכל
+  return w && w >= today() ? 'tomorrow' : 'open';
 }
 // התשובה הנכונה כטקסט (לחשיפה אחרי כמה ניסיונות, ולדיווח למורה)
 function ansStr(it) { return Array.isArray(it.ans) ? it.ans.join(' , ') : typeof it.ans === 'object' ? (it.ans.w !== undefined ? it.ans.w + ' ' : '') + it.ans.n + '/' + it.ans.d : String(it.k === 'choice' ? it.optsTxt ? it.optsTxt[it.ans] : it.ans : it.ans); }
@@ -306,7 +309,7 @@ document.addEventListener('visibilitychange', function () {
 var io = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (e) { var k = e.target.dataset.key; if (e.isIntersecting && k && !seen[k]) seen[k] = Date.now(); }); }, { threshold: 0.6 }) : null;
 function secs(ms) { return Math.max(1, Math.round(ms / 1000)); }
 function F(s, o) { return s.replace(/\{(\w+)\}/g, function (_, k) { return o[k]; }); }
-function toast(t) { var e = document.getElementById('toast'); e.textContent = t; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 1400); }
+function toast(t, ms) { var e = document.getElementById('toast'); e.textContent = t; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, ms || 1400); }
 function norm(s) { return String(s).replace(/[,\s]/g, '').trim(); }
 function allItems(d) { var a = []; d.sections.forEach(function (s) { s.items.forEach(function (i) { a.push(i); }); }); if (d.code) d.code.items.forEach(function (i) { a.push(i); }); return a; }
 function frac(n, d) { return '<span class="fr"><span>' + n + '</span><span>' + d + '</span></span>'; }
@@ -459,8 +462,8 @@ function tabs() {
     var lk = lockOf(i);
     if (lk !== 'open') { b.classList.add('locked'); b.innerHTML = '<small>' + T.day + '</small><b>' + (i + 1) + '</b><i>🔒</i>'; }
     b.onclick = function () {
-      if (lockOf(i) === 'tomorrow') return toast(F(T.lockTomorrow, { d: i + 1 }));
-      if (lockOf(i) === 'first') { toast(F(T.lockFirst, { d: i })); return goDay(i - 1, true); }
+      if (lockOf(i) === 'tomorrow') return toast(F(T.lockTomorrow, { d: i + 1 }), 3500);
+      if (lockOf(i) === 'first') { toast(F(T.lockFirst, { d: i }), 3500); return goDay(i - 1, true); }
       S.day = i; save(); render();
     };
     n.appendChild(b);
@@ -469,6 +472,7 @@ function tabs() {
 
 function check(key, good, card, msg, it, given) {
   S.tries[key] = (S.tries[key] || 0) + 1;
+  if (key.charAt(0) !== 'x') markWork(Number(key.split('-')[0]));
   if (!S.t0[key]) S.t0[key] = Math.max(lastAct, seen[key] || 0);
   var ms = Date.now() - S.t0[key]; if (ms > MAXMS || ms < 0) ms = null;
   lastAct = Date.now();
@@ -804,7 +808,7 @@ function playMinute(box, prev) {
     if (sec !== lastSec) { if (sec <= 5 && sec > 0) tick(); lastSec = sec; }
     if (left > 0) return;
     clearInterval(timer); clearTimeout(wait);
-    var best = S.minute[S.day]; if (best === undefined || n > best) S.minute[S.day] = n; minuteLive = 0; save(); starTotal(false);
+    var best = S.minute[S.day]; if (best === undefined || n > best) S.minute[S.day] = n; markWork(S.day); minuteLive = 0; save(); starTotal(false);
     mq.innerHTML = ''; fb.textContent = ''; play.querySelector('.mcount').textContent = '';
     clockN.textContent = '0';
     var d = document.createElement('div'); d.className = 'mdone';
@@ -879,7 +883,7 @@ if (PREVIEW) { var tb = document.createElement('div'); tb.className = 'tbar'; tb
 // 6.12 (גילה/עינב חיון: "לא מתקדם מעבר ליום הראשון"): בכניסה חוזרת הדף נפתח ביום שכבר הסתיים עם "נמשיך מחר", גם כשהיום הבא כבר פתוח.
 // עכשיו: עוברים לבד ליום הפתוח הראשון שלא הסתיים. ונעילה "קודם מסיימים" מובילה ישר לתרגיל שעוד לא נפתר
 window.goDay = function (i, findOpen) { S.day = i; save(); render(); if (findOpen) setTimeout(function () { var c = [].filter.call(document.querySelectorAll('#day .card'), function (e) { return !solved(e.dataset.key); })[0]; if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400); };
-while (!PREVIEW && S.day < DATA.days.length - 1 && dayDone(S.day) && lockOf(S.day + 1) === 'open') S.day++;
+while (!PREVIEW && S.day < DATA.days.length - 1 && lockOf(S.day + 1) === 'open') S.day++;
 // 6.12 (מעבר בין טלפון למחשב): מכשיר בלי התקדמות שמורה מבקש מהענן מה כבר נפתר השבוע, וממשיך משם
 (function () {
   if (PREVIEW || !API || Object.keys(S.ok).length || Object.keys(S.shown).length) return;
@@ -887,9 +891,9 @@ while (!PREVIEW && S.day < DATA.days.length - 1 && dayDone(S.day) && lockOf(S.da
     fetch(DATA.api, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'progress', k: PKEY, ev: { id: DATA.id } }) }).then(function (r) { return r.json(); }).then(function (p) {
       if (!p || !p.ok || !p.rows || !p.rows.length || Object.keys(S.ok).length || Object.keys(S.shown).length) return;
       var dstr = function (t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
-      p.rows.forEach(function (x) { if (!/^[0-9]+$/.test(x.item) || !(x.day > 0)) return; var k = (x.day - 1) + '-' + (x.item - 1); if (x.good) S.ok[k] = 1; if (x.shown) S.shown[k] = 1; S.tries[k] = Math.max(S.tries[k] || 0, x.tries || 0); });
+      p.rows.forEach(function (x) { if (!/^[0-9]+$/.test(x.item) || !(x.day > 0)) return; var k = (x.day - 1) + '-' + (x.item - 1); if (x.t) { var wd = dstr(x.t); if (!S.workAt[x.day - 1] || S.workAt[x.day - 1] > wd) S.workAt[x.day - 1] = wd; } if (x.good) S.ok[k] = 1; if (x.shown) S.shown[k] = 1; S.tries[k] = Math.max(S.tries[k] || 0, x.tries || 0); });
       (p.days || []).forEach(function (x) { if (x.day > 0 && x.t) { var i = x.day - 1, d = dstr(x.t); if (!S.doneAt[i] || S.doneAt[i] > d) S.doneAt[i] = d; } });
-      S.day = 0; while (S.day < DATA.days.length - 1 && dayDone(S.day) && lockOf(S.day + 1) === 'open') S.day++;
+      S.day = 0; while (S.day < DATA.days.length - 1 && lockOf(S.day + 1) === 'open') S.day++;
       while (S.day > 0 && !started(S.day) && lockOf(S.day) !== 'open') S.day--;
       save(); render();
     }).catch(function () {});
