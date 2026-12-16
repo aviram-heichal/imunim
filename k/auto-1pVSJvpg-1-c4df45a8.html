@@ -301,7 +301,7 @@ var io = window.IntersectionObserver ? new IntersectionObserver(function (es) { 
 function secs(ms) { return Math.max(1, Math.round(ms / 1000)); }
 function F(s, o) { return s.replace(/\{(\w+)\}/g, function (_, k) { return o[k]; }); }
 function toast(t, ms) { var e = document.getElementById('toast'); e.textContent = t; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, ms || 1400); }
-function norm(s) { return String(s).replace(/[,\s]/g, '').trim(); }
+function norm(s) { s = String(s).trim(); if (!/\s,|,\s/.test(s)) s = s.replace(/^(-?0),(\d+)$/, '$1.$2').replace(/^(-?\d+),(\d{1,2}|\d{4,})$/, '$1.$2'); return s.replace(/[,\s]/g, '').trim(); }
 function allItems(d) { var a = []; d.sections.forEach(function (s) { s.items.forEach(function (i) { a.push(i); }); }); if (d.code) d.code.items.forEach(function (i) { a.push(i); }); return a; }
 function frac(n, d) { return '<span class="fr"><span>' + n + '</span><span>' + d + '</span></span>'; }
 
